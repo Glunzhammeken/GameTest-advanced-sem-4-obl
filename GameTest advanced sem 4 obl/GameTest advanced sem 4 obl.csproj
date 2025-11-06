@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>GameTest_advanced_sem_4_obl</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Mandatory2DGameFramework">
+      <HintPath>..\..\Mandatory2DGameFramework\Mandatory2DGameFramework\Mandatory2DGameFramework\bin\Debug\net8.0\Mandatory2DGameFramework.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>
