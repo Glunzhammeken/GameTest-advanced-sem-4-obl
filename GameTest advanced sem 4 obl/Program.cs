@@ -1,164 +1,220 @@
 ﻿using System;
-using Mandatory2DGameFramework.Logger;
-using Mandatory2DGameFramework.worlds;
+using System.Collections.Generic;
+using Mandatory2DGameFramework.Config;         // For IGameConfigLoader
+using Mandatory2DGameFramework.Configuration; // For GameConfigLoader
+using Mandatory2DGameFramework.Decorator;     // For BoostDefenceDecorator
 using Mandatory2DGameFramework.Factory;
+using Mandatory2DGameFramework.Logger;
+using Mandatory2DGameFramework.model;         // For IAttackable
 using Mandatory2DGameFramework.model.attack;
+using Mandatory2DGameFramework.model.Cretures;
 using Mandatory2DGameFramework.model.defence;
 using Mandatory2DGameFramework.Strategy;
-using Mandatory2DGameFramework.model.Cretures;
+using Mandatory2DGameFramework.worlds;
 
 namespace Mandatory2DGameFramework.Demo
 {
     internal class Program
     {
+        // En "Battle Reporter", der demonstrerer Observer Pattern
+        // Denne metode kan abonnere på ethvert Creature's 'CreatureWasHit'-event.
+        private static void BattleReporter(object? sender, CreatureHitEventArgs e)
+        {
+            Console.ForegroundColor = ConsoleColor.Red;
+            Console.WriteLine($"[BATTLE-LOG] {e.CreatureName} blev ramt for {e.DamageTaken}! HP er nu: {e.CurrentHitPoints}");
+            Console.ResetColor();
+
+            if (e.CurrentHitPoints <= 0)
+            {
+                Console.WriteLine($"[BATTLE-LOG] {e.CreatureName} er besejret!");
+            }
+        }
+
         static void Main(string[] args)
         {
-            // Start logging to console for the demo
+            // --- KAPITEL 0: OPSÆTNING ---
+            // Starter Logger og indlæser Verden (via Dependency Injection)
             MyLogger.Instance.SetDebugLogging();
-            MyLogger.Instance.LogInfo("Demo starting...");
+            MyLogger.Instance.LogInfo("Demoen 'Heltens Prøvelse' starter...");
 
-            // Create world (loads GameConfig.xml via GameConfigLoader)
-            var world = new World();
-            Console.WriteLine($"World created: {world}");
-            MyLogger.Instance.LogInfo($"World created: {world}");
+            IGameConfigLoader loader = new GameConfigLoader();
+            IWorld world = new World(loader);
+            Console.WriteLine($"Verdenen '{world.CurrentGameLevel}' er skabt (Størrelse: {world.MaxX}x{world.MaxY})");
+            Console.WriteLine("---");
 
-            // Create items via factory
-            var swordObj = WorldObjectFactory.CreateObject("sword", "Excalibur", 8) as AttackItem;
-            var bowObj = WorldObjectFactory.CreateObject("axe", "BattleAxe", 6) as AttackItem;
-            var shieldObj = WorldObjectFactory.CreateObject("shield", "Wooden Shield", 2) as DefenceItem;
+            // Vi bruger Factory til at skabe alle de genstande, vi skal bruge i vores historie
+            var rustySword = WorldObjectFactory.CreateObject("sword", "Rustent Sværd", 4);
+            var orcShield = WorldObjectFactory.CreateObject("shield", "Ork Skjold", 2);
+            var ironShield = WorldObjectFactory.CreateObject("shield", "Jernskjold", 4);
 
-            // Create two demo creatures (concrete subclasses of the framework's Creature)
-            var attacker = new DemoCreature("Attacker", 30);
-            var defender = new DemoCreature("Defender", 20);
+            // --- KAPITEL 1: HELTEN OG UHYRET ---
+            // Vi opretter vores karakterer. De er konkrete klasser, der arver fra Creature.
+            Creature conan = new Warrior("Krigeren Conan");
+            Creature grom = new Orc("Orken Grom");
+            IAttackable barricade = new Barricade("Træ-barrikade", 20); // Vores IAttackable
 
-            // Attach strategies and equipment
-            if (swordObj != null)
-            {
-                attacker.AttackStrategy = new MeleeAttackStrategy(swordObj);
-                MyLogger.Instance.LogInfo($"{attacker.Name} equipped with {swordObj.Name} (Hit={swordObj.Hit})");
-            }
+            // Vi sætter vores Observer (BattleReporter) til at lytte på BÅDE Conan og Grom
+            conan.CreatureWasHit += BattleReporter;
+            grom.CreatureWasHit += BattleReporter;
 
-            // Create a basic defence strategy from the DefenceItem
-            IDefenceStrategy defStrategy = new SimpleDefenceStrategy(shieldObj);
-            MyLogger.Instance.LogInfo($"{defender.Name} has base defence value {defStrategy.GetDefenceValue()}");
+            // Karaktererne "Looter" deres start-udstyr (demonstrerer Loot() + Strategy)
+            conan.Loot(rustySword!);
+            grom.Loot(orcShield!);
 
-            // Demonstrate Composite: defender also wears an extra shield (composite)
-            var composite = new DefenceComposite();
-            composite.AddDefence(defStrategy);
-            // Add a small passive defence as another component
-            composite.AddDefence(new SimpleDefenceStrategy(new DefenceItem { Name = "Boots", ReduceHitPoint = 1 }));
-            defender.DefenceStrategy = composite;
+            Console.WriteLine($"{conan.Name} (HP: {conan.HitPoint}) er klar til kamp.");
+            Console.WriteLine($"{grom.Name} (HP: {grom.HitPoint}) brøler og er klar.");
+            Console.WriteLine("---");
 
-            // Subscribe to Observer event
-            defender.CreatureWasHit += (s, e) =>
-            {
-                Console.WriteLine($"Event: {e.CreatureName} was hit for {e.DamageTaken}. Current HP: {e.CurrentHitPoints}");
-                MyLogger.Instance.LogInfo($"Event: {e.CreatureName} was hit for {e.DamageTaken}. Current HP: {e.CurrentHitPoints}");
-            };
 
-            // Show initial HP
-            Console.WriteLine($"{attacker.Name} HP: {attacker.HitPoint}");
-            Console.WriteLine($"{defender.Name} HP: {defender.HitPoint}");
+            // --- KAPITEL 2: BARRIKADEN ---
+            // Conan skal først bryde igennem en forhindring.
+            // Beviser at vi kan angribe et IAttackable-objekt, der IKKE er en Creature.
+            MyLogger.Instance.LogInfo($"{conan.Name} angriber {barricade.Name}!");
+            int barricadeDamage = conan.Hit(); // Template Method
+            barricade.ReceiveHit(barricadeDamage);
+            Console.WriteLine($"{conan.Name} slår barrikaden for {barricadeDamage} skade. Barrikade HP: {barricade.HitPoint}");
+            Console.WriteLine("---");
 
-            // Attack sequence
-            int damage = attacker.Hit();                  // Template method -> returns damage
-            Console.WriteLine($"{attacker.Name} deals {damage} raw damage.");
-            defender.ReceiveHit(damage);                  // Defender applies defence
+            // --- KAPITEL 3: DUELEN BEGYNDER ---
+            // Conan angriber Grom.
+            MyLogger.Instance.LogInfo($"{conan.Name} angriber {grom.Name}!");
+            int conanDamage = conan.Hit(); // Template Method + Strategy
+            grom.ReceiveHit(conanDamage);  // Observer + Composite (Grom har ét skjold)
+            Console.WriteLine("---");
 
-            defender = (DemoCreature)(defender + 5);
-            Console.WriteLine($"{defender.Name} healed. HP: {defender.HitPoint}");
+            // --- KAPITEL 4: GROM SLÅR IGEN ---
+            // Nu angriber Grom.
+            MyLogger.Instance.LogInfo($"{grom.Name} angriber {conan.Name}!");
+            int gromDamage = grom.Hit();
+            conan.ReceiveHit(gromDamage); // Conan har intet forsvar endnu!
+            Console.WriteLine("---");
 
-            // Demonstrate Decorator: boost defence temporarily
-            defender.DefenceStrategy = new BoostDefenceDecorator(defender.DefenceStrategy!, 2);
-            Console.WriteLine($"Applied boost decorator to {defender.Name}'s defence (boost +2).");
+            // Conan finder et Jernskjold! (Demonstrerer Loot() + Composite)
+            MyLogger.Instance.LogInfo($"{conan.Name} finder et {ironShield!.Name}!");
+            conan.Loot(ironShield); // Conan har intet forsvar, så dette bliver hans nye DefenceStrategy
+            Console.WriteLine("---");
 
-            // Attack again
-            damage = attacker.Hit();
-            Console.WriteLine($"{attacker.Name} deals {damage} raw damage (2).");
-            defender.ReceiveHit(damage);
+            // --- KAPITEL 5: ET MAGISK ØJEBLIK ---
+            // Conan bruger en magisk helbredelse (Demonstrerer Operator Overload)
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine($"En guddommelig kraft helbreder {conan.Name}!");
+            conan += 20; // Operator Overload '+'
+            Console.ResetColor();
+            Console.WriteLine("---");
+
+            // Grom bliver rasende og indtager en "Defensive Stance" (Demonstrerer Decorator)
+            // Vi antager, at du har en "BoostDefenceDecorator" i din Decorator-mappe
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine($"{grom.Name} indtager en defensiv position!");
+            grom.DefenceStrategy = new MagicResistDecorator(grom.DefenceStrategy!, 5); // +5 i forsvar OVENPÅ skjoldet
+            Console.ResetColor();
+            Console.WriteLine("---");
+
+            // --- KAPITEL 6: DET ENDELIGE SLAG ---
+            MyLogger.Instance.LogInfo($"{conan.Name} angriber {grom.Name} igen!");
+            conanDamage = conan.Hit();
+            // Grom modtager nu skade, som beregnes af BÅDE hans Composite (skjold) OG hans Decorator (Defensive Stance)
+            grom.ReceiveHit(conanDamage);
+            Console.WriteLine("---");
 
             // Final state
-            Console.WriteLine($"Final HP - {attacker.Name}: {attacker.HitPoint}, {defender.Name}: {defender.HitPoint}");
+            Console.WriteLine("--- KAMPEN ER SLUT ---");
+            Console.WriteLine($"Final HP - {conan.Name}: {conan.HitPoint}");
+            Console.WriteLine($"Final HP - {grom.Name}: {grom.HitPoint}");
+            Console.WriteLine($"Final HP - {barricade.Name}: {barricade.HitPoint}");
 
-            MyLogger.Instance.LogInfo("Demo finished.");
+            MyLogger.Instance.LogInfo("Demoen er færdig.");
             MyLogger.Instance.RemoveDebugLogging();
         }
 
-        // --- Demo helper classes (simple concrete implementations used only in the demo) ---
+        // --- Heltens og Uhyrets "Klasse-skabeloner" ---
 
-        // Concrete creature implementing the template primitives from the framework's Creature
-        private class DemoCreature : Creature
+        /// <summary>
+        /// Konkret Creature: En kriger.
+        /// Implementerer Template Method-trinene fra Creature.
+        /// </summary>
+        private class Warrior : Creature
         {
-            public DemoCreature(string name, int hp)
+            public Warrior(string name)
             {
                 Name = name;
-                HitPoint = hp;
+                HitPoint = 120; // Warriors er stærke
             }
 
             protected override int CalculateBaseDamage()
             {
-                // baseline strength
-                return 1;
+                // Warriors er stærke. Deres base-skade (uden våben) er 2.
+                return 2;
             }
 
             protected override int ApplyAttackBonus(int baseDamage)
             {
-                // Use attack strategy if present
                 int bonus = 0;
                 if (AttackStrategy != null)
                 {
+                    bonus = AttackStrategy.CalculateDamageBonus();
+                }
+
+                // En Warrior's "Rage": Slår 10% hårdere, hvis den er under 30 HP
+                if (HitPoint < 30)
+                {
+                    bonus = (int)(bonus * 1.10);
+                }
+
+                return baseDamage + bonus;
+            }
+        }
+
+        /// <summary>
+        /// Konkret Creature: En ork.
+        /// </summary>
+        private class Orc : Creature
+        {
+            public Orc(string name)
+            {
+                Name = name;
+                HitPoint = 80; // Orker er lidt svagere, men slår hårdt
+            }
+
+            protected override int CalculateBaseDamage()
+            {
+                // Orker slår hårdt! Base-skade på 3.
+                return 3;
+            }
+
+            protected override int ApplyAttackBonus(int baseDamage)
+            {
+                int bonus = 0;
+                if (AttackStrategy != null)
+                {
+                    
                     bonus = AttackStrategy.CalculateDamageBonus();
                 }
                 return baseDamage + bonus;
             }
         }
 
-        // Simple defence strategy that uses a DefenceItem
-        private class SimpleDefenceStrategy : IDefenceStrategy
+        /// <summary>
+        /// Konkret IAttackable: En barrikade.
+        /// Implementerer KUN IAttackable, IKKE Creature.
+        /// </summary>
+        private class Barricade : IAttackable
         {
-            private readonly DefenceItem? _item;
+            public int HitPoint { get; set; }
+            public string Name { get; private set; }
 
-            public SimpleDefenceStrategy(DefenceItem? item)
+            public Barricade(string name, int hp)
             {
-                _item = item;
+                Name = name;
+                HitPoint = hp;
             }
 
-            public int ReduceDamage(int incomingDamage)
+            public void ReceiveHit(int incomingHit)
             {
-                int reduce = _item?.ReduceHitPoint ?? 0;
-                int remaining = Math.Max(0, incomingDamage - reduce);
-                return remaining;
-            }
-
-            public int GetDefenceValue()
-            {
-                return _item?.ReduceHitPoint ?? 0;
-            }
-        }
-
-        // Decorator that increases defence value (wraps an existing IDefenceStrategy)
-        private class BoostDefenceDecorator : DefenceDecorator
-        {
-            private readonly int _boost;
-
-            public BoostDefenceDecorator(IDefenceStrategy defence, int boost)
-                : base(defence)
-            {
-                _boost = boost;
-            }
-
-            public override int ReduceDamage(int incomingDamage)
-            {
-                // increase the effective defence value by _boost
-                int originalRemaining = _wrappee.ReduceDamage(incomingDamage);
-                // compute what the wrapped defence would have reduced, then boost that reduction
-                int boostedRemaining = Math.Max(0, originalRemaining - _boost);
-                return boostedRemaining;
-            }
-
-            public override int GetDefenceValue()
-            {
-                return _wrappee.GetDefenceValue() + _boost;
+                // Har intet forsvar.
+                this.HitPoint -= incomingHit;
+                if (this.HitPoint < 0) this.HitPoint = 0;
+                MyLogger.Instance.LogInfo($"{Name} (Barrikade) blev ramt for {incomingHit}. HP: {this.HitPoint}");
             }
         }
     }

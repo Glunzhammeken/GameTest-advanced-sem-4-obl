@@ -9,8 +9,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Include="..\..\Mandatory2DGameFramework\Mandatory2DGameFramework\Config\GameConfig.xml" Link="GameConfig.xml">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="Mandatory2DGameFramework">
-      <HintPath>..\..\Mandatory2DGameFramework\Mandatory2DGameFramework\Mandatory2DGameFramework\bin\Debug\net8.0\Mandatory2DGameFramework.dll</HintPath>
+      <HintPath>..\..\Mandatory2DGameFramework\Mandatory2DGameFramework\bin\Debug\net8.0\Mandatory2DGameFramework.dll</HintPath>
     </Reference>
   </ItemGroup>
 
